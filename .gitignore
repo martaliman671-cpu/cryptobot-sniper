@@ -1,0 +1,16 @@
+.env
+.next/
+node_modules/
+*.log
+dist/
+build/
+.DS_Store
+__pycache__/
+*.tsbuildinfo
+output/
+*.tar.gz
+.playwright-cli/
+ssh-server1.ps1
+test-ssh.ps1
+test-git-ssh.ps1
+runtime-logs/

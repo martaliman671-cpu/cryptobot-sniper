@@ -1,0 +1,414 @@
+// Order Panel MVP — Prisma schema
+// PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+///
+/// ENUMS
+///
+
+enum UserRole {
+  SUPER_ADMIN
+  TENANT_ADMIN
+  WORKER
+}
+
+enum SubscriptionStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
+  CANCELED
+  DISABLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELED
+}
+
+enum AccessGrantDeliveryChannel {
+  TELEGRAM
+  MANUAL
+}
+
+enum SourceConnectionType {
+  CRYPTOBOT_TOKEN
+}
+
+enum SourceConnectionTokenSource {
+  APP_CR_BOT_BROWSER
+}
+
+enum SourceConnectionRuntimeMode {
+  MOCK
+  LIVE_BROWSER_TOKEN
+}
+
+enum SourceConnectionStatus {
+  CONNECTED
+  DEGRADED
+  DISCONNECTED
+  STOPPED
+}
+
+enum SourceConnectionSyncMode {
+  FAST
+  NORMAL
+}
+
+enum IncomingOrderEventType {
+  NEW_ORDER
+  UPDATED
+  PAID
+  SUCCESS
+  FAILED
+  CANCELED
+  DISPUTE
+}
+
+enum CaughtOrderQrStatus {
+  MISSING
+  READY
+  INVALID
+}
+
+enum CaughtOrderStatus {
+  NEW
+  CLAIMED
+  PAID
+  SUCCESS
+  FAILED
+  CANCELED
+  DISPUTED
+  BANK_ERROR
+}
+
+///
+/// CORE MODELS
+///
+
+model Workspace {
+  id        String   @id @default(cuid())
+  title     String
+  slug      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users             User[]
+  sourceConnections SourceConnection[]
+  incomingOrders    IncomingOrder[]
+  caughtOrders      CaughtOrder[]
+  processingLogs    ProcessingAttempt[]
+  auditLogs         AuditLog[]
+  penaltyEvents     PenaltyEvent[]
+  telegramAccounts  TelegramAccount[]
+  payments          Payment[]
+  subscriptions     TenantSubscription[]
+  accessGrants      AccessGrant[]
+}
+
+model User {
+  id          String   @id @default(cuid())
+  name        String
+  email       String   @unique
+  password    String
+  role        UserRole
+  workspaceId String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace            Workspace?       @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  caughtOrders         CaughtOrder[]
+  auditLogs            AuditLog[]
+  telegramAccount      TelegramAccount?
+  receivedAccessGrants AccessGrant[]    @relation("ReceivedAccessGrants")
+  issuedAccessGrants   AccessGrant[]    @relation("IssuedAccessGrants")
+  ownedSourceConnections SourceConnection[] @relation("SourceConnectionOwner")
+}
+
+model Plan {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  title         String
+  priceAmount   Decimal  @db.Decimal(18, 2)
+  priceCurrency String
+  durationDays  Int
+  isActive      Boolean  @default(true)
+  description   String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  subscriptions TenantSubscription[]
+  payments      Payment[]
+}
+
+model TenantSubscription {
+  id            String             @id @default(cuid())
+  workspaceId   String
+  planId        String
+  planCode      String
+  planTitle     String
+  status        SubscriptionStatus @default(PENDING_PAYMENT)
+  startsAt      DateTime
+  expiresAt     DateTime
+  graceUntil    DateTime?
+  priceAmount   Decimal            @db.Decimal(18, 2)
+  priceCurrency String
+  durationDays  Int
+  autoRenew     Boolean            @default(false)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  plan         Plan          @relation(fields: [planId], references: [id])
+  payments     Payment[]
+  accessGrants AccessGrant[]
+
+  @@index([workspaceId, status, expiresAt])
+  @@index([workspaceId, startsAt])
+  @@index([status, expiresAt])
+}
+
+model TelegramAccount {
+  id             String   @id @default(cuid())
+  telegramUserId String   @unique
+  username       String?
+  firstName      String?
+  lastName       String?
+  workspaceId    String?
+  userId         String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  payments  Payment[]
+
+  @@index([workspaceId])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  workspaceId       String?
+  telegramAccountId String?
+  subscriptionId    String?
+  planId            String?
+  provider          String
+  providerPaymentId String?       @unique
+  amount            Decimal       @db.Decimal(18, 2)
+  currency          String
+  status            PaymentStatus @default(PENDING)
+  payload           Json?
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  workspace       Workspace?          @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  telegramAccount TelegramAccount?    @relation(fields: [telegramAccountId], references: [id], onDelete: SetNull)
+  subscription    TenantSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  plan            Plan?               @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([telegramAccountId, createdAt])
+  @@index([workspaceId, createdAt])
+}
+
+model AccessGrant {
+  id              String                     @id @default(cuid())
+  workspaceId     String
+  userId          String
+  subscriptionId  String
+  issuedByUserId  String?
+  deliveryChannel AccessGrantDeliveryChannel
+  loginSent       Boolean                    @default(false)
+  passwordSent    Boolean                    @default(false)
+  issuedAt        DateTime                   @default(now())
+  revokedAt       DateTime?
+  payload         Json?
+
+  workspace    Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User               @relation("ReceivedAccessGrants", fields: [userId], references: [id], onDelete: Cascade)
+  subscription TenantSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  issuedByUser User?              @relation("IssuedAccessGrants", fields: [issuedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, issuedAt])
+  @@index([userId, issuedAt])
+}
+
+model SourceConnection {
+  id                   String                      @id @default(cuid())
+  workspaceId          String
+  ownerUserId          String?
+  title                String
+  type                 SourceConnectionType
+  tokenSource          SourceConnectionTokenSource @default(APP_CR_BOT_BROWSER)
+  runtimeMode          SourceConnectionRuntimeMode @default(MOCK)
+  accessTokenEnc       String
+  accessTokenHint      String?
+  apiBaseUrl           String?
+  browserDebugUrl      String?
+  captureNodeId        String?
+  confirmMethodId      String?
+  requestTimeoutMs     Int?
+  minTakeAmountRub     Int?
+  maxTakeAmountRub     Int?
+  isActive             Boolean                     @default(true)
+  status               SourceConnectionStatus      @default(DISCONNECTED)
+  syncMode             SourceConnectionSyncMode    @default(FAST)
+  lastCursor           String?
+  lastOrderExternalId  String?
+  lastSyncedAt         DateTime?
+  lastSuccessAt        DateTime?
+  lastErrorAt          DateTime?
+  errorCount           Int                         @default(0)
+  isSyncRunning        Boolean                     @default(false)
+  tokenLastValidatedAt DateTime?
+  lastHttpStatus       Int?
+  lastErrorKind        String?
+  lastErrorMessage     String?
+  requiresTokenRefresh Boolean                     @default(false)
+  rateLimitedUntil     DateTime?
+  activeCooldownUntil  DateTime?
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
+
+  workspace      Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ownerUser      User?               @relation("SourceConnectionOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  incomingOrders IncomingOrder[]
+  caughtOrders   CaughtOrder[]
+  processingLogs ProcessingAttempt[]
+  penaltyEvents  PenaltyEvent[]
+
+  @@index([workspaceId, isActive])
+  @@index([workspaceId, status])
+  @@index([workspaceId, ownerUserId, createdAt])
+  @@index([workspaceId, captureNodeId, status])
+}
+
+model IncomingOrder {
+  id                 String                 @id @default(cuid())
+  workspaceId        String
+  sourceConnectionId String
+  externalOrderId    String
+  merchantTitle      String?
+  fiatAmount         Decimal
+  fiatCurrency       String
+  cryptoAmount       Decimal?
+  cryptoCurrency     String?
+  rawPayload         Json
+  sourceCreatedAt    DateTime?
+  receivedAt         DateTime               @default(now())
+  eventType          IncomingOrderEventType
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  workspace        Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sourceConnection SourceConnection    @relation(fields: [sourceConnectionId], references: [id], onDelete: Cascade)
+  caughtOrder      CaughtOrder?
+  processingLogs   ProcessingAttempt[]
+
+  @@unique([sourceConnectionId, externalOrderId])
+  @@index([workspaceId, receivedAt])
+  @@index([sourceConnectionId, receivedAt])
+}
+
+model CaughtOrder {
+  id                  String              @id @default(cuid())
+  workspaceId         String
+  sourceConnectionId  String
+  incomingOrderId     String              @unique
+  amount              Decimal
+  currency            String
+  qrData              String?
+  qrStatus            CaughtOrderQrStatus @default(MISSING)
+  status              CaughtOrderStatus   @default(NEW)
+  operatorId          String?
+  comment             String?
+  claimedAt           DateTime?
+  processedAt         DateTime?
+  slaPenaltyTier      String?
+  penaltyRisk         String?
+  remoteConfirmStatus String?
+  remoteConfirmError  String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  workspace        Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sourceConnection SourceConnection    @relation(fields: [sourceConnectionId], references: [id], onDelete: Cascade)
+  incomingOrder    IncomingOrder       @relation(fields: [incomingOrderId], references: [id], onDelete: Cascade)
+  operator         User?               @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  processingLogs   ProcessingAttempt[]
+  penaltyEvents    PenaltyEvent[]
+
+  @@index([workspaceId, status, createdAt])
+  @@index([sourceConnectionId, status, createdAt])
+  @@index([workspaceId, claimedAt])
+}
+
+model ProcessingAttempt {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  sourceConnectionId String
+  incomingOrderId    String?
+  caughtOrderId      String?
+  attemptType        String
+  result             String
+  errorCode          String?
+  errorMessage       String?  @db.Text
+  payload            Json?
+  createdAt          DateTime @default(now())
+
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sourceConnection SourceConnection @relation(fields: [sourceConnectionId], references: [id], onDelete: Cascade)
+  incomingOrder    IncomingOrder?   @relation(fields: [incomingOrderId], references: [id], onDelete: SetNull)
+  caughtOrder      CaughtOrder?     @relation(fields: [caughtOrderId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([sourceConnectionId, createdAt])
+}
+
+model PenaltyEvent {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  sourceConnectionId String?
+  caughtOrderId      String?
+  type               String
+  severity           String
+  payload            Json?
+  createdAt          DateTime @default(now())
+
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sourceConnection SourceConnection? @relation(fields: [sourceConnectionId], references: [id], onDelete: SetNull)
+  caughtOrder      CaughtOrder?      @relation(fields: [caughtOrderId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  workspaceId String?
+  userId      String?
+  action      String
+  entityType  String?
+  entityId    String?
+  payload     Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([workspaceId])
+  @@index([createdAt])
+}

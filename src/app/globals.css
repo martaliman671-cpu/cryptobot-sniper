@@ -1,0 +1,129 @@
+﻿@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #eff4fb;
+  --foreground: #0f172a;
+  --surface: rgba(255, 255, 255, 0.84);
+  --surface-strong: #ffffff;
+  --border-soft: rgba(148, 163, 184, 0.24);
+  --shadow-soft: 0 24px 70px rgba(15, 23, 42, 0.1);
+  --shadow-card: 0 18px 45px rgba(15, 23, 42, 0.08);
+  --font-body: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Trebuchet MS", "Arial Narrow", Arial, sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-slate-200;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    color: var(--foreground);
+    font-family: var(--font-body), sans-serif;
+    background:
+      radial-gradient(circle at top left, rgba(13, 148, 136, 0.18), transparent 28%),
+      radial-gradient(circle at top right, rgba(14, 165, 233, 0.15), transparent 32%),
+      linear-gradient(180deg, #f9fbff 0%, #f3f7fb 45%, #edf3f9 100%);
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.55) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.55) 1px, transparent 1px);
+    background-size: 72px 72px;
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.16), transparent 74%);
+    opacity: 0.28;
+  }
+
+  ::selection {
+    background: rgba(6, 182, 212, 0.16);
+    color: var(--foreground);
+  }
+}
+
+@layer components {
+  .font-display {
+    font-family: var(--font-display), var(--font-body), sans-serif;
+  }
+
+  .app-shell {
+    @apply relative overflow-hidden rounded-[30px] border border-white/70 bg-white/75 backdrop-blur-xl;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .app-card {
+    @apply relative overflow-hidden rounded-[26px] border border-white/80 bg-white/85 backdrop-blur-xl;
+    box-shadow: var(--shadow-card);
+  }
+
+  .app-input {
+    @apply w-full rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 text-sm text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none transition duration-200 placeholder:text-slate-400 focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/15;
+  }
+
+  .app-select {
+    @apply app-input pr-10;
+  }
+
+  .app-textarea {
+    @apply app-input min-h-[120px] resize-y;
+  }
+
+  .app-button-primary {
+    @apply inline-flex items-center justify-center rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-900/10 disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-60;
+  }
+
+  .app-button-secondary {
+    @apply inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white/85 px-4 py-3 text-sm font-semibold text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white focus:outline-none focus:ring-4 focus:ring-slate-900/5 disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-60;
+  }
+
+  .app-button-ghost {
+    @apply inline-flex items-center justify-center rounded-2xl px-4 py-3 text-sm font-semibold text-slate-600 transition duration-200 hover:bg-slate-900/5 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .app-kicker {
+    @apply inline-flex items-center rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan-700;
+  }
+
+  .app-table {
+    @apply min-w-full text-sm text-slate-700;
+  }
+
+  .app-table thead th {
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500;
+  }
+
+  .app-table tbody td {
+    @apply px-4 py-3 align-top;
+  }
+
+  .app-table tbody tr {
+    @apply border-t border-slate-200/70 transition hover:bg-slate-50/80;
+  }
+
+  .page-enter {
+    animation: page-enter 0.6s ease both;
+  }
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
